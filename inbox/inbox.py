@@ -72,6 +72,8 @@ DEFAULT_PORT = 7799
 MAX_BODY = 64 * 1024
 MAX_TEXT = 4000
 ORPHAN_SECONDS = 30 * 60  # 提問的 session 30 分鐘沒來拿，同專案其他 session 可以拿
+NOTIFY_TIMEOUT = 5
+NO_DELIVER_ENV = 'CLAUDE_INBOX_NO_DELIVER'  # 設成 1 的 session（例如 PM 派出的工作線）不收任何回覆
 
 
 # ---------- 路徑與設定 ----------
@@ -215,14 +217,21 @@ def build_state(events=None):
             continue
         if e.get('kind') == 'answer':
             q['answers'].append(dict(e, delivered=e['event_id'] in delivered))
-        elif e.get('kind') == 'closed':
+        elif e.get('kind') == 'closed' and not q['closed']:
             q['closed'] = True
+            if e.get('by') == 'user':
+                q['closed_by_user'] = dict(e, delivered=e['event_id'] in delivered)
     items = sorted(questions.values(), key=lambda q: q['created'])
     return {'questions': items}
 
 
+def is_pending(q):
+    """使用者還沒處理的題：沒收起、也還沒回答。"""
+    return not q['closed'] and not q['answers']
+
+
 def deliverable(session_id, cwd, events=None):
-    """這個 session 該拿到、還沒拿過的回答。"""
+    """這個 session 該拿到、還沒拿過的回答，以及使用者在網頁上直接收起（沒回答）的通知。"""
     project = project_of(cwd)
     now = time.time()
     out = []
@@ -231,7 +240,13 @@ def deliverable(session_id, cwd, events=None):
         own = bool(asker) and asker == session_id  # 出題的就是這個 session：不管現在在哪個資料夾
         if not own and q.get('project') != project:
             continue
-        for a in q['answers']:
+        if q.get('closed_by_user') and not own:
+            # 使用者在網頁上收起，通常是出題的 session 已經關掉；不要轉給同專案的其他 session
+            continue
+        items = list(q['answers'])
+        if q.get('closed_by_user') and not q['answers']:
+            items.append(q['closed_by_user'])
+        for a in items:
             if a['delivered']:
                 continue
             age = now - datetime.fromisoformat(a['at']).timestamp()
@@ -241,18 +256,28 @@ def deliverable(session_id, cwd, events=None):
 
 
 def format_answers(pairs):
-    lines = ['收件匣：使用者回覆了 %d 則。' % len(pairs)]
+    closed = sum(1 for _, a in pairs if a.get('kind') == 'closed')
+    answered = len(pairs) - closed
+    parts = []
+    if answered:
+        parts.append('回覆了 %d 則' % answered)
+    if closed:
+        parts.append('在網頁上收起了 %d 題' % closed)
+    lines = ['收件匣：使用者' + '，另'.join(parts) + '。']
     for q, a in pairs:
         lines.append('')
         lines.append('【%s】%s' % (q['id'], q['title']))
-        if a.get('choice') == 'ack':
+        if a.get('kind') == 'closed':
+            lines.append('使用者在網頁上收起了這題，沒有回答。不要再等這題的答案；還需要決定就重新出題。')
+        elif a.get('choice') == 'ack':
             lines.append('使用者：我知道了')
         elif a.get('choice'):
             lines.append('使用者選：%s %s' % (a['choice'], a.get('choice_label', '')))
         if a.get('text'):
             lines.append('補充：' + a['text'])
-    lines.append('')
-    lines.append('照回覆繼續做；這件處理完可跑 inbox close <題號> 把它收起來。')
+    if answered:
+        lines.append('')
+        lines.append('照回覆繼續做；這件處理完可跑 inbox close <題號> 把它收起來。')
     return '\n'.join(lines)
 
 
@@ -291,6 +316,50 @@ def validate_answers(payload, questions):
                        'choice': choice, 'choice_label': labels.get(choice, ''),
                        'text': text.strip(), 'at': now_iso()})
     return events
+
+
+def close_events(ids, by):
+    """收起題目的事件；by 是 'agent'（inbox close）或 'user'（網頁上按收起）。"""
+    if not isinstance(ids, list) or not ids or not all(isinstance(i, str) for i in ids):
+        raise ValueError('ids 必須是非空的字串陣列')
+    known = {q['id'] for q in load_questions()}
+    missing = [i for i in ids if i not in known]
+    if missing:
+        raise ValueError('找不到：' + ' '.join(missing))
+    return [{'event_id': str(uuid.uuid4()), 'kind': 'closed', 'question_id': i, 'by': by,
+             'at': now_iso()} for i in dict.fromkeys(ids)]
+
+
+# ---------- 新題通知（webhook） ----------
+
+def notify_new_question(config, q):
+    """有新題時 POST 到 config 的 notify_url，只告知有新題與待回數量，不帶內文。
+
+    失敗不影響出題，回傳給使用者看的一行結果；沒設定就回 None。
+    """
+    url = config.get('notify_url')
+    if not url:
+        return None
+    import urllib.error
+    import urllib.request
+    pending = sum(1 for x in build_state()['questions'] if is_pending(x))
+    payload = {'type': 'inbox_new_question', 'pending': pending,
+               'question': {'id': q['id'], 'title': q['title'], 'from': q['from'],
+                            'kind': q['kind'], 'deadline': q['deadline']},
+               'sent_at': now_iso()}
+    headers = {'Content-Type': 'application/json; charset=utf-8'}
+    if config.get('notify_auth'):
+        headers['Authorization'] = config['notify_auth']
+    req = urllib.request.Request(url, data=json.dumps(payload, ensure_ascii=False).encode('utf-8'),
+                                 headers=headers, method='POST')
+    try:
+        with urllib.request.urlopen(req, timeout=NOTIFY_TIMEOUT) as resp:
+            return '已通知（待回 %d 題）' % pending if 200 <= resp.status < 300 else '通知失敗：HTTP %d' % resp.status
+    except urllib.error.HTTPError as exc:
+        exc.close()
+        return '通知失敗：HTTP %d' % exc.code
+    except Exception as exc:  # 通知是附加功能，任何錯誤都不能讓出題失敗
+        return '通知失敗：%s' % type(exc).__name__
 
 
 # ---------- 網頁服務 ----------
@@ -351,7 +420,7 @@ class Handler(BaseHTTPRequestHandler):
         # 先把請求本文讀完再回錯誤：Windows 關閉還有未讀資料的連線會送 RST，
         # 用戶端收不到 403/404，只看到 WinError 10053/10054。
         raw = self.rfile.read(length) if 0 < length <= MAX_BODY else None
-        if self.path != '/api/answer':
+        if self.path not in ('/api/answer', '/api/close'):
             return self.send_text(404, 'not found')
         if not self.check(api=True):
             return
@@ -361,8 +430,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_text(413, '內容太大或是空的')
         try:
             payload = json.loads(raw.decode('utf-8'))
-            questions = {q['id']: q for q in load_questions()}
-            events = validate_answers(payload, questions)
+            if self.path == '/api/close':
+                events = close_events(payload.get('ids') if isinstance(payload, dict) else None, 'user')
+            else:
+                questions = {q['id']: q for q in load_questions()}
+                events = validate_answers(payload, questions)
         except ValueError as exc:
             return self.send_text(400, str(exc))
         with EventLog() as log:
@@ -445,25 +517,35 @@ def cmd_ask(args):
     up = ensure_server(config)
     print('已放進收件匣：%s' % q['id'])
     print('網址：' + page_url(config) if up else '服務沒起來，請看 %s' % (home() / 'server.log'))
+    result = notify_new_question(config, q)
+    if result:
+        print(result)
 
 
 def cmd_close(args):
-    ids = {q['id'] for q in load_questions()}
-    missing = [i for i in args.ids if i not in ids]
-    if missing:
-        sys.exit('找不到：' + ' '.join(missing))
+    try:
+        events = close_events(args.ids, 'agent')
+    except ValueError as exc:
+        sys.exit(str(exc))
     with EventLog() as log:
-        log.append([{'event_id': str(uuid.uuid4()), 'kind': 'closed', 'question_id': i,
-                     'at': now_iso()} for i in args.ids])
-    print('已收起 %d 題' % len(args.ids))
+        log.append(events)
+    print('已收起 %d 題' % len(events))
+
+
+def no_deliver():
+    return os.environ.get(NO_DELIVER_ENV) == '1'
 
 
 def cmd_take(args):
+    if no_deliver():
+        return print('收件匣：這個 session 設了 %s=1，不收回覆。' % NO_DELIVER_ENV)
     pairs = take(os.environ.get('CLAUDE_CODE_SESSION_ID', ''), os.getcwd())
     print(format_answers(pairs) if pairs else '收件匣：沒有新的回覆。')
 
 
 def cmd_wait(args):
+    if no_deliver():
+        sys.exit('收件匣：這個 session 設了 %s=1，不收回覆。' % NO_DELIVER_ENV)
     deadline = time.time() + args.timeout
     session = os.environ.get('CLAUDE_CODE_SESSION_ID', '')
     while time.time() < deadline:
@@ -479,6 +561,8 @@ def cmd_wait(args):
 
 def cmd_hook(args):
     """給 Claude Code hook 用：stdin 是 hook 的 JSON，stdout 會進 agent 的上下文。"""
+    if no_deliver():
+        return
     try:
         # Windows PowerShell 5.1 寫 stdin 會先送 UTF-8 BOM，json.loads 遇到 BOM 會失敗。
         data = json.loads(sys.stdin.read().lstrip('\ufeff') or '{}')

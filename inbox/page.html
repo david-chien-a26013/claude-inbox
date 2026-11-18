@@ -6,19 +6,22 @@
     <title>收件匣</title>
     <style>
       :root {
-        --bg-0: #101215;
-        --bg-1: #16191d;
-        --bg-2: #1d2126;
-        --bg-3: #252a31;
-        --line: #2a3037;
-        --line-2: #3a424c;
-        --fg: #eceef1;
-        --fg-2: #bcc3cb;
-        --fg-3: #959ea8;
-        --amber: #f2b33d;
-        --teal: #3fd3be;
-        --red: #ff6f62;
-        --ink: #121417;
+        /* 只有淺色主題，不跟系統深色模式切換 */
+        color-scheme: light;
+        --bg-0: #f5f6f8;
+        --bg-1: #ffffff;
+        --bg-2: #f8f9fb;
+        --bg-3: #eceff3;
+        --line: #e1e5ea;
+        --line-2: #cdd3da;
+        --fg: #1b1f24;
+        --fg-2: #3d4651;
+        --fg-3: #67717d;
+        --amber: #b86e00;
+        --amber-bg: #fff4e0;
+        --teal: #0b7f71;
+        --red: #c62f22;
+        --ink: #ffffff;
         --sans:
           "PingFang TC", "SF Pro Text", -apple-system, ui-sans-serif,
           "Noto Sans TC", "Microsoft JhengHei", sans-serif;
@@ -131,6 +134,38 @@
       .body a {
         color: var(--teal);
       }
+      .tbl-wrap {
+        overflow-x: auto;
+        margin: 0 0 10px;
+      }
+      .body table {
+        border-collapse: collapse;
+        font-size: 14px;
+        min-width: 50%;
+      }
+      .body th,
+      .body td {
+        border: 1px solid var(--line-2);
+        padding: 6px 10px;
+        text-align: left;
+        vertical-align: top;
+      }
+      .body th {
+        background: var(--bg-3);
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .body tr:nth-child(even) td {
+        background: var(--bg-2);
+      }
+      .body th[data-align="center"],
+      .body td[data-align="center"] {
+        text-align: center;
+      }
+      .body th[data-align="right"],
+      .body td[data-align="right"] {
+        text-align: right;
+      }
       .opts {
         display: grid;
         gap: 8px;
@@ -163,6 +198,7 @@
       }
       .opt:has(input:checked) {
         border-color: var(--amber);
+        background: var(--amber-bg);
       }
       .opt:has(input:checked) .key {
         background: var(--amber);
@@ -213,6 +249,17 @@
         border-color: var(--amber);
         font-weight: 700;
       }
+      button.ghost {
+        margin-left: auto;
+        background: transparent;
+        color: var(--fg-3);
+        border-color: transparent;
+        font-size: 13px;
+      }
+      button.ghost:hover {
+        color: var(--red);
+        border-color: var(--line-2);
+      }
       button:disabled {
         opacity: 0.45;
         cursor: default;
@@ -236,6 +283,10 @@
       .answer .who {
         color: var(--fg-3);
         font-size: 12px;
+      }
+      .answer.closed {
+        border-left-color: var(--line-2);
+        color: var(--fg-3);
       }
       footer {
         position: fixed;
@@ -315,27 +366,107 @@
         );
       }
 
+      // 行內格式：`程式碼`、**粗體**、網址。先跳脫再套格式，題目文字不會被當成 HTML。
+      function inline(s) {
+        let h = esc(s);
+        h = h.replace(/`([^`]+)`/g, "<code>$1</code>");
+        h = h.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+        h = h.replace(
+          /https?:\/\/[^\s<]+/g,
+          (u) =>
+            '<a href="' +
+            u +
+            '" target="_blank" rel="noopener noreferrer">' +
+            u +
+            "</a>",
+        );
+        return h;
+      }
+
+      // GFM 表格的一列：去掉頭尾的 |，用沒跳脫的 | 切欄，\| 還原成 |
+      function splitRow(line) {
+        let s = line.trim();
+        if (s.startsWith("|")) s = s.slice(1);
+        if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);
+        return s.split(/(?<!\\)\|/).map((c) => c.replace(/\\\|/g, "|").trim());
+      }
+
+      const SEP_CELL = /^:?-+:?$/;
+      function sepAligns(line, n) {
+        if (!line.includes("|") && n > 1) return null;
+        const cells = splitRow(line);
+        if (cells.length !== n || !cells.every((c) => SEP_CELL.test(c)))
+          return null;
+        return cells.map((c) =>
+          c.startsWith(":") && c.endsWith(":")
+            ? "center"
+            : c.endsWith(":")
+              ? "right"
+              : "",
+        );
+      }
+
+      function tableHtml(head, aligns, rows) {
+        const cell = (tag, c, i) =>
+          "<" +
+          tag +
+          (aligns[i] ? ' data-align="' + aligns[i] + '"' : "") +
+          ">" +
+          inline(c) +
+          "</" +
+          tag +
+          ">";
+        return (
+          '<div class="tbl-wrap"><table><thead><tr>' +
+          head.map((c, i) => cell("th", c, i)).join("") +
+          "</tr></thead><tbody>" +
+          rows
+            .map(
+              (r) =>
+                "<tr>" +
+                head.map((_, i) => cell("td", r[i] || "", i)).join("") +
+                "</tr>",
+            )
+            .join("") +
+          "</tbody></table></div>"
+        );
+      }
+
       function renderBody(text) {
-        return String(text || "")
-          .trim()
-          .split(/\n{2,}/)
-          .filter(Boolean)
-          .map((para) => {
-            let h = esc(para);
-            h = h.replace(/`([^`]+)`/g, "<code>$1</code>");
-            h = h.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
-            h = h.replace(
-              /https?:\/\/[^\s<]+/g,
-              (u) =>
-                '<a href="' +
-                u +
-                '" target="_blank" rel="noopener noreferrer">' +
-                u +
-                "</a>",
-            );
-            return "<p>" + h.replace(/\n/g, "<br>") + "</p>";
-          })
-          .join("");
+        const lines = String(text || "").trim().split("\n");
+        const out = [];
+        let para = [];
+        const flush = () => {
+          if (para.length)
+            out.push("<p>" + para.map(inline).join("<br>") + "</p>");
+          para = [];
+        };
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          if (!line.trim()) {
+            flush();
+            continue;
+          }
+          if (line.includes("|") && i + 1 < lines.length) {
+            const head = splitRow(line);
+            const aligns = sepAligns(lines[i + 1], head.length);
+            if (aligns) {
+              flush();
+              const rows = [];
+              i += 2;
+              while (i < lines.length && lines[i].includes("|") && lines[i].trim()) {
+                rows.push(splitRow(lines[i]));
+                i++;
+              }
+              i--;
+              out.push(tableHtml(head, aligns, rows));
+              continue;
+            }
+          }
+          para.push(line);
+        }
+        flush();
+        return out.join("");
       }
 
       function when(iso) {
@@ -362,6 +493,9 @@
           ? true
           : Boolean(d.choice || (d.text || "").trim());
       }
+
+      const CLOSE_BTN =
+        '<button class="ghost" data-close title="出題的 session 已經關掉、不會再有 agent 處理時用">收起</button>';
 
       function cardHtml(q) {
         const d = getDraft(q.id);
@@ -424,7 +558,9 @@
             "</textarea>" +
             '<div class="row"><button data-send>' +
             (q.kind === "info" ? "我知道了" : "這題先送") +
-            "</button></div>";
+            "</button>" +
+            CLOSE_BTN +
+            "</div>";
         }
         q.answers.forEach((a) => {
           const pick =
@@ -443,6 +579,15 @@
             (a.text ? "<div>" + esc(a.text) + "</div>" : "") +
             "</div>";
         });
+        if (q.closed_by_user && !q.answers.length)
+          html +=
+            '<div class="answer closed"><div class="who">你在 ' +
+            when(q.closed_by_user.at) +
+            " 收起了這題，沒有回答 · " +
+            (q.closed_by_user.delivered ? "agent 已收到" : "等 agent 來拿") +
+            "</div></div>";
+        if (!open && !q.closed)
+          html += '<div class="row">' + CLOSE_BTN + "</div>";
         return html + "</article>";
       }
 
@@ -453,6 +598,7 @@
           .reverse();
         const closed = STATE.questions.filter((q) => q.closed).reverse();
         $("count").innerHTML = "待你回 <b>" + open.length + "</b> 題";
+        document.title = open.length ? "(" + open.length + ") 收件匣" : "收件匣";
         let html =
           "<h2>待你回答</h2>" +
           (open.length
@@ -500,6 +646,8 @@
           if (text === lastJson) return;
           lastJson = text;
           STATE = JSON.parse(text);
+          const pending = STATE.questions.filter(isOpen).length;
+          document.title = pending ? "(" + pending + ") 收件匣" : "收件匣"; // 正在打字不重繪時，頁籤也要更新
           if (
             document.activeElement &&
             document.activeElement.matches("textarea")
@@ -569,7 +717,34 @@
           }
         }, 0);
       });
+      async function closeQuestion(id) {
+        $("err").textContent = "";
+        const res = await fetch("/api/close", {
+          method: "POST",
+          headers: HEADERS,
+          body: JSON.stringify({ ids: [id] }),
+        });
+        if (!res.ok) {
+          $("err").textContent = "收起失敗：" + (await res.text());
+          return;
+        }
+        localStorage.removeItem(draftKey(id));
+        lastJson = "";
+        await load();
+      }
+
       document.addEventListener("click", (e) => {
+        const closeBtn = e.target.closest("[data-close]");
+        if (closeBtn) {
+          const id = closeBtn.closest(".card").dataset.id;
+          if (
+            confirm(
+              "收起這題？\n出題的 session 如果還開著，會收到「你收起了這題、沒有回答」。",
+            )
+          )
+            closeQuestion(id);
+          return;
+        }
         const btn = e.target.closest("[data-send]");
         if (btn) {
           const id = btn.closest(".card").dataset.id;

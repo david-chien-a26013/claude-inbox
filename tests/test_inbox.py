@@ -161,7 +161,7 @@ class Delivery(Base):
         self.assertTrue(inbox.build_state()['questions'][0]['closed'])
 
 
-class Server(Base):
+class ServerHelpers:
     def start(self, host='127.0.0.1', token=''):
         port = free_port()
         inbox.Handler.config = {'host': host, 'port': port, 'token': token}
@@ -181,6 +181,8 @@ class Server(Base):
         except urllib.error.HTTPError as e:
             return e.code, e.read().decode()
 
+
+class Server(ServerHelpers, Base):
     def test_answer_round_trip(self):
         qid = self.ask('--title', 't', '--option', 'A=甲')
         port = self.start()
@@ -326,6 +328,135 @@ class Server(Base):
         self.assertTrue(config['token'])
         self.assertMode(path, '0o600')
         self.assertIn('?t=' + config['token'], inbox.page_url(config))
+
+
+class UserClose(ServerHelpers, Base):
+    def test_close_from_page_notifies_asking_session_once(self):
+        qid = self.ask('--title', '沒人處理的題', '--option', 'A=甲')
+        port = self.start()
+        code, body = self.req(port, '/api/close', {'ids': [qid]})
+        self.assertEqual((code, json.loads(body)), (200, {'stored': 1}))
+        q = inbox.build_state()['questions'][0]
+        self.assertTrue(q['closed'])
+        self.assertEqual(q['closed_by_user']['by'], 'user')
+        self.assertEqual(inbox.take('sess-2', str(self.project)), [])  # 別的 session 30 分鐘內拿不到
+        pairs = inbox.take('sess-1', str(self.project))
+        self.assertEqual(len(pairs), 1)
+        text = inbox.format_answers(pairs)
+        self.assertTrue(text.startswith('收件匣：使用者在網頁上收起了 1 題。'))
+        self.assertIn('不要再等這題的答案', text)
+        self.assertNotIn('inbox close', text)  # 已經收起了，不要再叫 agent 去收
+        self.assertEqual(inbox.take('sess-1', str(self.project)), [])  # 只送一次
+
+    def test_close_after_answer_delivers_only_the_answer(self):
+        qid = self.ask('--title', 't', '--option', 'A=甲')
+        self.answer(qid)
+        port = self.start()
+        self.assertEqual(self.req(port, '/api/close', {'ids': [qid]})[0], 200)
+        pairs = inbox.take('sess-1', str(self.project))
+        self.assertEqual([a['kind'] for _, a in pairs], ['answer'])
+
+    def test_user_closed_question_never_goes_to_other_sessions(self):
+        unanswered = self.ask('--title', '沒回答就收起')
+        answered = self.ask('--title', '回答後收起', '--option', 'A=甲')
+        event = self.answer(answered)
+        port = self.start()
+        self.assertEqual(self.req(port, '/api/close', {'ids': [unanswered, answered]})[0], 200)
+        later = datetime.fromisoformat(event['at']).timestamp() + inbox.ORPHAN_SECONDS + 60
+        with mock.patch.object(inbox.time, 'time', return_value=later):
+            self.assertEqual(inbox.take('sess-2', str(self.project)), [])  # 過了 30 分鐘也不轉給別人
+        self.assertEqual(len(inbox.take('sess-1', str(self.project))), 2)  # 出題的本人還是拿得到
+
+    def test_agent_close_is_not_delivered_back(self):
+        qid = self.ask('--title', 't')
+        with redirect_stdout(io.StringIO()):
+            inbox.main(['close', qid])
+        self.assertEqual(inbox.take('sess-1', str(self.project)), [])
+
+    def test_close_rejects_unknown_or_malformed_ids(self):
+        port = self.start()
+        self.assertEqual(self.req(port, '/api/close', {'ids': ['q-nope']})[0], 400)
+        self.assertEqual(self.req(port, '/api/close', {'ids': 'q-nope'})[0], 400)
+        self.assertEqual(self.req(port, '/api/close', {'ids': []})[0], 400)
+        self.assertEqual(inbox.read_events(), [])
+
+
+class NoDeliver(Base):
+    def test_worker_session_never_takes_answers(self):
+        qid = self.ask('--title', '問題標題', '--option', 'A=甲')
+        self.answer(qid)
+        stdin = io.StringIO(json.dumps({'session_id': 'sess-1', 'cwd': str(self.project)}))
+        with mock.patch.dict(os.environ, {inbox.NO_DELIVER_ENV: '1'}):
+            with mock.patch.object(sys, 'stdin', stdin), redirect_stdout(io.StringIO()) as out:
+                inbox.main(['hook'])
+            self.assertEqual(out.getvalue(), '')
+            with redirect_stdout(io.StringIO()) as out:
+                inbox.main(['take'])
+            self.assertIn('不收回覆', out.getvalue())
+            with self.assertRaises(SystemExit):
+                inbox.main(['wait', '--timeout', '1'])
+        self.assertEqual(len(inbox.take('sess-1', str(self.project))), 1)  # 答案還留給沒設的 session
+
+
+class Notify(Base):
+    def start_receiver(self, status=200):
+        from http.server import BaseHTTPRequestHandler
+        received = []
+
+        class Receiver(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                raw = self.rfile.read(int(self.headers['Content-Length']))
+                received.append({'auth': self.headers.get('Authorization'), 'body': json.loads(raw)})
+                self.send_response(status)
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+
+        port = free_port()
+        httpd = ThreadingHTTPServer(('127.0.0.1', port), Receiver)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.shutdown)
+        return 'http://127.0.0.1:%d/hook' % port, received
+
+    def set_config(self, **extra):
+        config = inbox.load_config()
+        config.update(extra)
+        inbox.write_json(inbox.home() / 'config.json', config)
+
+    def test_new_question_posts_pending_count_without_body(self):
+        url, received = self.start_receiver()
+        self.set_config(notify_url=url, notify_auth='Bearer k')
+        first = self.ask('--title', '第一題', '--body', '機密內文', '--option', 'A=甲')
+        self.answer(first)  # 已回答的不算待回
+        with redirect_stdout(io.StringIO()) as out:
+            inbox.main(['ask', '--title', '第二題'])
+        self.ask('--title', '第三題', '--info')
+        self.assertIn('已通知（待回 1 題）', out.getvalue())
+        self.assertEqual([r['body']['pending'] for r in received], [1, 1, 2])
+        last = received[-1]
+        self.assertEqual(last['auth'], 'Bearer k')
+        self.assertEqual(last['body']['type'], 'inbox_new_question')
+        self.assertEqual(last['body']['question']['title'], '第三題')
+        self.assertNotIn('機密內文', json.dumps([r['body'] for r in received], ensure_ascii=False))
+
+    def test_notify_failure_does_not_break_ask(self):
+        url, _ = self.start_receiver(status=500)
+        self.set_config(notify_url=url)
+        with redirect_stdout(io.StringIO()) as out:
+            inbox.main(['ask', '--title', 't'])
+        self.assertIn('通知失敗：HTTP 500', out.getvalue())
+        self.set_config(notify_url='http://127.0.0.1:%d/' % free_port())  # 沒人在聽
+        with redirect_stdout(io.StringIO()) as out:
+            inbox.main(['ask', '--title', 't2'])
+        self.assertIn('通知失敗', out.getvalue())
+        self.assertEqual(len(inbox.load_questions()), 2)
+
+    def test_no_notify_url_means_no_request(self):
+        with redirect_stdout(io.StringIO()) as out:
+            inbox.main(['ask', '--title', 't'])
+        self.assertNotIn('通知', out.getvalue())
 
 
 if __name__ == '__main__':
