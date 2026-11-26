@@ -109,6 +109,27 @@ herdr agent start <name> --kind claude --pane <pane_id> --timeout 120000 \
 4. 長跑指令輸出整份寫檔，不接 `| head`／`| tail`。
 5. 心跳三條：每跑滿 30 分鐘 `SendMessage` 一行心跳（跑了多久、最後一步）；一失敗立刻報；斷線恢復後第一件事報斷了多久。
 6. **不碰收件匣**：不跑 `inbox ask`／`take`／`wait`。要使用者決定的事回報給 PM。
+7. **原則**：使用者有工程原則檔時，任務書列出這條線開工前要 Read 的原則檔（絕對路徑，見下節）。回報要寫 `依據原則：<名稱> — <它改變了哪個選擇>`，只能寫這次真的 Read 過的檔。
+
+## 工作線要讀的原則
+
+工作線在自己的 session 裡，PM 讀過的東西傳不過去；放在 rules 裡的原則索引，模型也常常只看索引不讀原檔。所以由 PM 依任務類型挑原則，寫進任務書。
+
+先找使用者的原則索引（例如 `~/.claude/rules/engineering-principles.md`），從那裡取原檔路徑。沒有索引就略過這節與硬規則第 7 條。
+
+| 任務類型 | 要讀的原則 |
+|---|---|
+| 修 bug | fix-root-causes、prove-it-works、sequence-verifiable-units |
+| 第二次修同一個 bug（前一個修法沒過） | 上一列加 attack-the-premise |
+| 新功能 | foundational-thinking、redesign-from-first-principles、subtract-before-you-add、prove-it-works |
+| 重構 | laziness-protocol、minimize-reader-load、subtract-before-you-add、migrate-callers-then-delete-legacy-apis |
+| 批次修改、遷移 | build-the-lever、sequence-verifiable-units、outcome-oriented-execution、make-operations-idempotent |
+| 寫或改測試 | test-behavior-not-implementation |
+| 效能、量測 | explain-the-number、prove-it-works |
+
+- 一條線最多列 4 條，任務跨類型時挑最相關的。
+- 表裡的原則和使用者規則、專案慣例衝突時，聽使用者與專案的，並在任務書寫明。
+- 審查者不另外讀原則，只驗工作線有沒有照它列的原則做（見「審查」）。
 
 ## 存活偵測
 
@@ -143,6 +164,13 @@ herdr agent start <name> --kind claude --pane <pane_id> --timeout 120000 \
 2. **不餵結論當前提**：寫「工作線聲稱 X，請自己查 X 是否成立」，不寫「我認為 X 成立，請確認」。
 3. **硬規則**：唯讀（改完再還原也算違規）、不 commit／push、不再 spawn agent、有結論立刻落檔。
 4. **落檔路徑**，並要求每條附 file:line 或指令輸出。
+
+任務書有列原則時，審查任務書加兩條主張：
+
+- 「工作線聲稱 Read 過 <原則檔>。」請審查者到工作線的 transcript 找對應的 Read 呼叫。transcript 在 `~/.claude/projects/<slug>/` 下最新的 `.jsonl`，slug 是工作線 worktree 的絕對路徑把 `/` 和 `.` 換成 `-`，PM 在任務書裡直接寫出完整路徑。
+- 「工作線聲稱 <原則> 讓它選了 <做法>。」請審查者讀該原則檔，判斷 diff 是否真的符合。
+
+沒讀就引用、或回報完全沒有 `依據原則` ⇒ 退回工作線補讀、補說明，不進 commit。
 
 收回來怎麼判：
 
@@ -241,6 +269,7 @@ done
 
 - [ ] PM 沒寫過產品程式碼，也沒自己開檔查證、跑測試、開瀏覽器？
 - [ ] 每條線的關鍵結論都有 fresh-context 審查者的落檔，附出處？
+- [ ] 有原則索引時，每份寫碼任務書都列了要讀的原則，審查報告確認過工作線真的讀了？
 - [ ] 每份任務書都有心跳三條與「不碰收件匣」？每條工作線都帶 `CLAUDE_INBOX_NO_DELIVER=1` 開？
 - [ ] 有線在跑的期間，背景監看器一直開著？
 - [ ] 合併時 head SHA 等於最後一份「成立」報告記下的 SHA？合併方式問過使用者？
