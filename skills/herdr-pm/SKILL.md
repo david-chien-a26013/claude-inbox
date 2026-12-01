@@ -93,6 +93,8 @@ else echo "不在 herdr 裡，無法開工作線"; fi
 
 其他段落寫「讀 pane」「放行」時，依上表換成對應指令。
 
+APP：開第一條線前先載入 `hc` skill（沒有就跑 `hc --skill` 讀官方手冊）。指令細節以手冊為準，本節的對照表只是速查。
+
 ## 開工作線
 
 先 `ListAgents` 看同一個 repo 有沒有別人在跑。要寫碼的線一律給獨立 worktree，worktree 前置照專案慣例做。PM 留在主 repo 的主幹，不佔 feature 分支。
