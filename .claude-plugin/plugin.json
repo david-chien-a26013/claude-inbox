@@ -1,6 +1,6 @@
 {
   "name": "inbox",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "收件匣：agent 把要你決定的事放進一個網頁，你回答後答案自動回到 agent 手上；新題可用 webhook 提醒。另附用 herdr 帶多條工作線的總PM 操作說明。",
   "license": "MIT"
 }
