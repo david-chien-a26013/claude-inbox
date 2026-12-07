@@ -65,7 +65,7 @@ disable-model-invocation: true
 
 ## 每次醒來做什麼
 
-1. 讀 `pm-state.md`。
+1. 讀 `pm-state.md`。手上沒有 runtime 檔的內容時（剛開 session、被重開、context 壓縮過），照「執行環境」判斷並 Read 對應的檔。
 2. 收件匣的新回覆會由 hook 帶進上下文，或由背景監看器印出（見「收件匣」）。有就更新第 3、4 段，把決定轉給對應的工作線。
 3. 看每條線停在哪：卡住的幫它解，做完的派審查，審過的進合併流程。
 4. 有新工作就開新線。
@@ -83,60 +83,22 @@ elif [ -n "${HC_TERMINAL_ID:-}" ]; then echo APP
 else echo "不在 herdr 裡，無法開工作線"; fi
 ```
 
-| 動作 | TUI（`herdr`） | APP（`hc`，herdr-core） |
-|---|---|---|
-| 工作線的代號（下文的 `<線代號>`） | pane_id，例如 `w1:p70` | terminal 位址，例如 `t25` |
-| 讀畫面 | `herdr pane read <pane> --source recent-unwrapped --lines 120` | `hc read <t> --lines 120` |
-| 按鍵放行 | `herdr pane send-keys <pane> 1` | `hc keys <t> 1`（游標選項用 `hc keys <t> down enter`） |
-| 看狀態 | `herdr agent list` 的 `agent_status` | `hc get <t>` 的 `status`（`working`／`idle`／`done`／`blocked`／`error`，由 claude 自己回報；`blocked` 時 `kind`、`msg` 說明卡在什麼） |
-| 關線 | `herdr tab close` | `hc kill <t>`，再用 `hc ls` 確認不在清單裡 |
+判斷完立刻 Read 對應的檔，只讀這一份：
 
-其他段落寫「讀 pane」「放行」時，依上表換成對應指令。
+- TUI：`${CLAUDE_PLUGIN_ROOT}/skills/herdr-pm/references/tui.md`
+- APP：`${CLAUDE_PLUGIN_ROOT}/skills/herdr-pm/references/app.md`
 
-APP：開第一條線前先載入 `hc` skill（沒有就跑 `hc --skill` 讀官方手冊）。指令細節以手冊為準，本節的對照表只是速查。
+檔裡有 `<線代號>` 的格式，以及讀畫面、放行、看狀態、關線、開工作線的指令。本檔寫「讀畫面」「放行」「關線」時，照那份檔的指令做。
 
 ## 開工作線
 
 先 `ListAgents` 看同一個 repo 有沒有別人在跑。要寫碼的線一律給獨立 worktree，worktree 前置照專案慣例做。PM 留在主 repo 的主幹，不佔 feature 分支。
 
-`CLAUDE_INBOX_NO_DELIVER=1`：工作線的 hook 不收任何收件匣回覆，答案只會到 PM。
+開線指令在 runtime 檔裡（見「執行環境」）。不論哪一套：
 
-**TUI**
-
-```bash
-# 開 tab，取 .result.root_pane.pane_id
-herdr tab create --workspace "$HERDR_WORKSPACE_ID" --label "<線> <階段>" \
-  --cwd <worktree 絕對路徑> --env CLAUDE_INBOX_NO_DELIVER=1 --no-focus
-
-# 起 claude；回傳的 .result.agent.tokens.cs 就是 SendMessage 的名字
-herdr agent start <name> --kind claude --pane <pane_id> --timeout 120000 \
-  -- --permission-mode <與 PM 相同的模式>
-```
-
-**APP**
-
-```bash
-# PM 所在的 space id
-SPACE=$(hc get "$HC_TERMINAL_ID" --json | jq -r '.labels["herdr.space"]')
-
-# 在 PM 的 space 開一個新 tab 跑 claude；PM 是它的 parent
-hc run --bg --json --name <線> --cwd <worktree 絕對路徑> --outlive-parent \
-  --label herdr.space="$SPACE" \
-  -- env CLAUDE_INBOX_NO_DELIVER=1 claude --permission-mode <與 PM 相同的模式> -n <線名>
-# 回傳的 .address（例如 t25）就是 <線代號>；-n 給的 <線名> 就是 SendMessage 的名字
-```
-
-- `--outlive-parent` 不能省：省了 PM 一重開，工作線全部跟著結束。
-- `--label herdr.space=...` 不能省：沒有這個標籤，terminal 在 APP 裡看不到。
-- 不要用 `herdr-app do tab.new --task` 或 `hc run ... claude "<任務>"` 帶第一則訊息，任務書照下方「溝通」用 SendMessage 送。
-- 第一次在某個資料夾開 claude 會先停在「信任這個資料夾」：`hc wait <t> --timeout 40`，`hc get <t>` 的 status 是 `blocked`、`msg` 是 `trust this folder` 時，確認路徑是自己開的 worktree，再 `hc keys <t> down enter`。
-- 起來之後用 `ListAgents` 確認 `<線名>` 在清單裡，再送任務書。
-- **工作線只開在本機。** 遠端機器（`hc run --on`）的 claude 不在 `ListAgents` 裡，SendMessage 送不到。
-
-**兩邊共通**
-
+- 工作線一律帶 `CLAUDE_INBOX_NO_DELIVER=1` 開：它的 hook 不收任何收件匣回覆，答案只會到 PM。
 - **權限模式與 PM 相同。** 不同時雙向 SendMessage 會被扣住等核准，過期就遺失。
-- 開完把 `<線代號>` 與名稱寫進狀態檔第 2 段，並更新背景監看器的 `MINE`。
+- 開完把 `<線代號>` 與名稱寫進狀態檔第 2 段，並用新的線代號清單重起背景監看器（見「喚醒 PM」）。
 
 ## 溝通
 
@@ -182,11 +144,10 @@ hc run --bg --json --name <線> --cwd <worktree 絕對路徑> --outlive-parent \
 `ListAgents` 只分 busy／idle，**卡死後的閒和做完等 PM 長得一樣**；卡在權限詢問的 session 是 `blocked`／`waiting`，不會觸發 idle 通知。所以：
 
 1. **派出第一條線後立刻起背景監看器**（見下方「喚醒 PM」），被喚醒處理完要重起；跑滿 2 小時被收掉也要重起。
-2. 「應該在忙」的線送來 idle 通知 ⇒ 直接讀 pane，不要只看 busy／idle（指令見「執行環境」）。
-   APP 先看 `hc get <t>` 的 `status`：`blocked` 看 `kind`／`msg`，`error` ＝ 出錯。再讀畫面確認：
+2. 「應該在忙」的線送來 idle 通知 ⇒ 先看狀態、再讀畫面，不要只看 busy／idle（指令見 runtime 檔）。畫面判讀：
    `Agent stalled`／`API Error` ＝ 死了；`Do you want to …? ❯ 1. Yes` ＝ 卡權限；`Usage limit reached` ＝ 用量停住（已完成的落檔還在，直接讀落檔）；正常回報摘要 ＝ 真的做完。
-3. **超過 45 分鐘沒心跳** ⇒ PM 主動讀 pane，不等通知。
-4. 卡權限時讀 pane，目標合理就按 `1` 放行這一次，不選 always allow（TUI `herdr pane send-keys <pane> 1`，APP `hc keys <t> 1`），回報使用者一句。開 remote 單、merge、刪分支這類會在 session 外留痕跡的，出題問使用者。
+3. **超過 45 分鐘沒心跳** ⇒ PM 主動讀畫面，不等通知。
+4. 卡權限時讀畫面，目標合理就按 `1` 放行這一次，不選 always allow，回報使用者一句。開 remote 單、merge、刪分支這類會在 session 外留痕跡的，出題問使用者。
 5. 只處理自己開的 pane。別人的 session 卡住，回報使用者，不代按。
 6. 判準不是「它有沒有回報綠」，而是「它宣稱的每一項有沒有對應的輸出」。中斷時已完成的部分會長得像做完了。
 
@@ -234,7 +195,7 @@ hc run --bg --json --name <線> --cwd <worktree 絕對路徑> --outlive-parent \
 
 ## 收尾
 
-照該專案慣例（PR 說明、單據狀態、經驗紀錄、清 worktree 的順序都看專案）。專案沒寫的部分，至少做：關掉自己開的工作線（APP 用 `hc kill <t>`，再 `hc ls` 確認它不在清單裡）、收 dev server、狀態檔更新到別人接手不用問人。
+照該專案慣例（PR 說明、單據狀態、經驗紀錄、清 worktree 的順序都看專案）。專案沒寫的部分，至少做：關掉自己開的工作線（指令見 runtime 檔）、收 dev server、狀態檔更新到別人接手不用問人。
 
 ---
 
@@ -280,41 +241,26 @@ inbox ask --title "<一句話問句>" --body-file <內文.md> \
 
 ### 喚醒 PM
 
-PM 在等通知時不會自己醒來，使用者在網頁上回答也一樣（hook 只在 session 開始與使用者送出訊息時跑）。解法是背景監看器：Bash `run_in_background: true` 跑一個迴圈，條件成立就結束，結束時 harness 會叫醒 PM。**把收件匣和 blocked 偵測放進同一個迴圈**：
+PM 在等通知時不會自己醒來，使用者在網頁上回答也一樣（hook 只在 session 開始與使用者送出訊息時跑）。解法是背景監看器 `watch.sh`：每 30 秒檢查一次收件匣，以及 PM 開的線有沒有 blocked／error，任一條件成立就結束，結束時 harness 會叫醒 PM。用 Bash `run_in_background: true`、`timeout: 7200000`（背景上限 2 小時）跑：
 
 ```bash
-# timeout: 7200000（背景上限 2 小時）
-# MINE＝PM 自己開的線代號（TUI 填 pane_id，APP 填 terminal 位址，空白分隔）；開關線後要更新並重起
-MINE="w1:p70 w1:p71"
-INBOX="inbox"; command -v inbox >/dev/null 2>&1 || INBOX="python3 ${CLAUDE_PLUGIN_ROOT}/inbox/inbox.py"
-blocked() {
-  if [ "${HERDR_ENV:-}" = 1 ]; then
-    herdr agent list 2>/dev/null | MINE="$MINE" python3 -c "import json,sys,os;m=os.environ['MINE'].split();r=[a['pane_id']+' '+(a['tokens'].get('cs') or '') for a in json.load(sys.stdin)['result']['agents'] if a['agent_status'] in ('blocked','waiting') and a['pane_id'] in m];print('\n'.join(r))"
-  else
-    hc ls --json 2>/dev/null | jq -r --arg m "$MINE" '($m|split(" ")) as $mine | .terminals[] | select((.status=="blocked" or .status=="error") and (.address as $a | $mine | index($a))) | "\(.address) \(.name // "") \(.status)"'
-  fi
-}
-while true; do
-  ans=$($INBOX wait --timeout 30 2>&1); rc=$?          # 0＝有回覆，2＝30 秒內沒有
-  [ $rc -eq 0 ] && { echo "INBOX: $ans"; exit 0; }
-  [ $rc -ne 2 ] && { echo "INBOX-ERROR($rc): $ans"; exit 1; }
-  out=$(blocked)
-  [ -n "$out" ] && { echo "BLOCKED: $out"; exit 0; }
-done
+bash "${CLAUDE_PLUGIN_ROOT}/skills/herdr-pm/watch.sh" <線代號> <線代號> ...
 ```
+
+參數是 PM 自己開的線代號，空白分隔。開線或關線後，用新的清單重起。沒有工作線、只等答案時不帶參數。
 
 APP 裡 hc 也會把 blocked 通知打進 PM 的輸入框（見「溝通」），所以監看器的 `BLOCKED` 和 `<hc>` 通知可能同時到，處理一次即可。監看器仍然要開：PM 在跑長指令時，打進輸入框的通知要等這一輪結束才會被讀到。
 
-`inbox wait` 取到答案時會標成已送達，所以答案只會出現在監看器的輸出裡，hook 不會再送一次。被喚醒後先讀輸出看是哪個條件觸發（`INBOX`／`BLOCKED`／`INBOX-ERROR`），處理完再重起。`INBOX-ERROR` 代表指令本身壞了（找不到、或 PM 自己誤設了 `CLAUDE_INBOX_NO_DELIVER`），先修好再重起。沒有工作線、只等答案時，用 `inbox wait --timeout 1800` 就好。
+`inbox wait` 取到答案時會標成已送達，所以答案只會出現在監看器的輸出裡，hook 不會再送一次。被喚醒後先讀輸出看是哪個條件觸發（`INBOX`／`BLOCKED`／`INBOX-ERROR`），處理完再重起。`INBOX-ERROR` 代表指令本身壞了（找不到、或 PM 自己誤設了 `CLAUDE_INBOX_NO_DELIVER`），先修好再重起。
 
 ## 陷阱
 
 | 陷阱 | 處理 |
 |---|---|
 | 背景指令接 `\| head`／`\| tail` | `head` 會 SIGPIPE 殺掉長跑程序；`tail` 讓 exit code 假綠。一律 `> 檔案 2>&1`，看檔案內容判成敗 |
-| 舊 idle 通知被當成新進度 | 通知摘要可能是上一輪的。對應該在忙的線一律讀 pane |
+| 舊 idle 通知被當成新進度 | 通知摘要可能是上一輪的。對應該在忙的線一律讀畫面 |
 | worktree 讀不到主 repo 的 ignored 檔 | 讀的檔給絕對路徑，寫的檔放對方 cwd |
-| 工作線寫 cwd 外的檔卡權限 | 落檔盡量在它自己 cwd；卡住的讀 pane 確認後放行 |
+| 工作線寫 cwd 外的檔卡權限 | 落檔盡量在它自己 cwd；卡住的先讀畫面確認再放行 |
 | port 有 listen 不等於服務活著 | 用 `curl` 看回應碼 |
 | 照抄工作線結論 | 沒有 file:line 或指令輸出的結論，派審查者查 |
 
