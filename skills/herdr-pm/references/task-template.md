@@ -10,6 +10,23 @@ PM 開工作線前，從下面挑一個範本，複製成 `<PM repo>/.athena/tmp
 - **不能用 Skill tool 叫用的 skill，寫「Read 它的 SKILL.md」。** frontmatter 有 `disable-model-invocation: true` 的都是，例如 `poteto-mode`、`no-comments`、`principle-*`。任務檔寫名稱和找檔指令，不寫絕對路徑：`find ~/.claude/plugins/marketplaces -path '*/skills/<名稱>/SKILL.md' | head -1`。
 - **每個範本都要有停止點**，例如「等待確認」「不合併」「回報 PR 網址」，工作線才知道做到哪裡算完。
 - **用正向寫法**：寫「推送被拒就停下回報」，不寫「不要用別的帳號推送」。只有守衛類規則保留明確的禁止。
+- **完成條件寫成可以實跑判斷的主張**（✅「金額 0.5 的明細，彙總取位後等於 1」；❌「金額計算正確」）。工作線照它交實證，驗證線照它重跑。
+
+## 要讀的原則（區塊 A 第 9 條）
+
+工作線在自己的 session 裡，PM 讀過的東西傳不過去，所以由 PM 依任務類型挑原則寫進第 9 條。原則先找使用者的原則索引（例如 `~/.claude/rules/engineering-principles.md`），沒有索引就略過這節。
+
+| 任務類型 | 要讀的原則 |
+|---|---|
+| 修 bug | fix-root-causes、prove-it-works、sequence-verifiable-units |
+| 第二次修同一個 bug（前一個修法沒過） | 上一列加 attack-the-premise |
+| 新功能 | foundational-thinking、redesign-from-first-principles、subtract-before-you-add、prove-it-works |
+| 重構 | laziness-protocol、minimize-reader-load、subtract-before-you-add、migrate-callers-then-delete-legacy-apis |
+| 批次修改、遷移 | build-the-lever、sequence-verifiable-units、outcome-oriented-execution、make-operations-idempotent |
+| 寫或改測試 | test-behavior-not-implementation |
+| 效能、量測 | explain-the-number、prove-it-works |
+
+一條線最多列 4 條，跨類型時挑最相關的。和使用者規則、專案慣例衝突時聽使用者與專案的，並在任務書寫明。驗證線不讀原則。
 
 ## 共用區塊 A：規則（每份都附）
 
@@ -26,7 +43,9 @@ PM 開工作線前，從下面挑一個範本，複製成 `<PM repo>/.athena/tmp
 7. 秘密：`.env`、含密碼的設定檔不讀不印；程式要用就在程式裡讀，不輸出值。
 8. 刪檔或刪暫存被權限擋下時，把路徑列進回報，繼續下一步，不停下來等。
 9. 開工前 Read 這些檔：<原則與 skill 的 SKILL.md，見下方寫法>。回報要寫 `依據原則：<名稱> — <它改變了哪個選擇>`，只能寫這次真的 Read 過的。
-10. 回報：結論先講；列出改了哪些檔、為什麼、刻意沒做的部分、留下要人處理的殘留。完整內容寫進 `.athena/tmp/<線>-report.md`，回報只附摘要和這個檔的絕對路徑。
+10. 回報：結論先講；列出改了哪些檔、為什麼、刻意沒做的部分、留下要人處理的殘留。每個主張都要有實證，報告附實證表：
+    | 主張 | 重跑指令 | 輸出檔（`.athena/tmp/` 下） | 結果 |
+    讀碼推論不算實證；沒實跑的主張寫進「未驗證」欄。完整內容寫進 `.athena/tmp/<線>-report.md`，回報只附摘要和這個檔的絕對路徑。
 ```
 
 第 9 條沒有原則索引、也不用讀 skill 時刪掉。專案自己的規則（推送方式、程序管理、要保留的 port、DB 連線方式）加在後面。
@@ -76,14 +95,14 @@ PM 開工作線前，從下面挑一個範本，複製成 `<PM repo>/.athena/tmp
 ```
 # 任務：對 <repo>#<PR>（<單號>）執行 <code review | 只針對修改的 re-review>
 
-叫用 `athena:code-review`。<首輪：依它自己判斷 Quick/Deep。re-review：用 Quick。>
+叫用 `athena:code-review`，用 Quick。<使用者指定 Deep 時才改寫 Deep。>
 發布：<使用者已同意 CR 結果直接發到 PR 時寫「只發 comment，不 approve」；還沒同意時寫「不發布，結果只寫進報告檔」>。
 <re-review 才填> 範圍：上一輪 CR（<comment 連結>，head <sha>）之後的 commit；合入主幹的 merge commit 只確認衝突解法。comment 標題註明 re-review。
 
 背景：<單號、決策、計畫檔與契約檔路徑>
 請特別看：<3～6 點；金額單必含「用主幹對照實跑」>
 
-判定規則：只靠讀碼推出的 Major，要實跑確認才能列 Major。
+判定規則：只列有實跑證據的 finding；只靠讀碼推出的問題列在「未確認」，不列 Major。
 完成後寫 `.athena/tmp/<線>-report.md`：審查模式、發現清單（嚴重度、檔案:行號、實跑證據）、SP、comment 連結。
 <共用區塊 A>
 ```
@@ -104,6 +123,8 @@ CR：<comment 連結>。
 <共用區塊 A>
 ```
 
+對應的驗證任務書（範本 6）加一條：「工作線聲稱已列出所有同類寫法。」請驗證線用自己的 pattern 再找一次，列出清單漏掉的位置。
+
 ## 範本 5：唯讀調查
 
 ```
@@ -116,19 +137,29 @@ CR：<comment 連結>。
 <共用區塊 A>
 ```
 
-## 範本 6：審查（本機 fresh-context 審查者）
+## 範本 6：驗證（fresh-context 驗證線）
 
-依 SKILL.md「審查」的四樣寫：逐條主張、不餵結論、唯讀硬規則、落檔路徑。被審的線有列原則時，加上那兩條原則主張；要 commit 或合併的成果，加上「沒有同形副本」「說明與 diff 一致」兩條。
+驗證線重跑工作線的實證，不做泛泛的審查。主張從工作線的實證表和任務書的完成條件抄過來，寫成「工作線聲稱 X」，不寫「我認為 X 成立，請確認」。
 
 ```
-# 任務：審查 <線> 的成果（head <sha>）——唯讀
+# 任務：驗證 <線> 的成果（head <sha>）
 
-要驗的主張（每條判成立／不成立，附檔案:行號或指令輸出）：
-1. 工作線聲稱 <X>，請自己查 X 是否成立。
+準備：在你的 cwd 開一棵 worktree，checkout <sha>。可以為了驗證改這棵 worktree 的程式，不 commit；工作線的 worktree <路徑> 不碰。
+
+要驗的主張（每條判成立／不成立／無法重跑，附你跑的指令與輸出檔）：
+1. 工作線聲稱 <X>，實證是 <指令>。請重跑並比對輸出。
 2. ...
 
-規則：唯讀（改了再還原也算違規）、不 commit／push、不開 subagent、有結論立刻寫進 `.athena/tmp/<線>-review.md`。
-<共用區塊 A 的第 3、4、6、7、10 條>
+另外做：
+- 每支新測試做突變：把對應修正改回去，確認轉紅，再還原。
+- 對照完成條件：<貼上任務書的完成條件>，列出沒有實證的條件。
+<要 commit 或合併時才加>
+- grep 本次新增的函式、測試步驟、判斷式，列出 repo 裡同形的既有副本，判斷該共用還是語意不同。
+- 逐處對照 PR 說明、spec、docstring、註解對本次行為的描述與 diff 是否一致，引用的規範條文是否還存在。
+
+只回報有實跑輸出的 finding：指令、實際輸出、預期輸出。風格、命名、要等未來改動才會出事的風險不列。
+規則：不 commit／push、不開 subagent、有結論立刻寫進 `.athena/tmp/<線>-verify.md`。
+<共用區塊 A 的第 3、4、6、7 條>
 ```
 
 ---
