@@ -5,7 +5,10 @@
 # 啟動時的狀態只當基準、不回報；之後某條線變成下列狀態才回報：
 #   本機線：blocked／waiting／error（做完由 SendMessage 的 idle 通知叫醒 PM）
 #   遠端線：再加 done／idle（遠端線不能 SendMessage，做完只能靠這裡）
-# 輸出第一個字：INBOX＝有回覆；LINE＝有線狀態變了；INBOX-ERROR＝inbox 指令本身壞了。
+# 本機線（APP）每 5 分鐘量一次 context，「跨過」門檻 HERDR_PM_CONTEXT_LIMIT（預設 400000 token）時回報；
+#   啟動時已經超過的線當基準，不重報。TUI 拿不到線名，不量。
+# 輸出第一個字：INBOX＝有回覆；LINE＝有線狀態變了；CONTEXT＝有線的 context 跨過門檻；
+#   INBOX-ERROR＝inbox 指令本身壞了。
 # 只用 bash 3.2 有的語法（macOS 內建的 bash）。
 MINE="$*"
 here=$(cd "$(dirname "$0")" && pwd)
@@ -32,7 +35,20 @@ changed() {  # $1＝上一輪 statuses，$2＝這一輪 statuses
   ' <<<"$2"
 }
 
+LIMIT=${HERDR_PM_CONTEXT_LIMIT:-400000}
+
+# 每行印「線名 token數」，只印超過門檻的本機線
+over_limit() {
+  [ "${HERDR_ENV:-}" = 1 ] && return
+  names=$(statuses | awk '$1 !~ /\// && $3 != "" { $1 = ""; $2 = ""; sub(/^  /, ""); print }')
+  [ -z "$names" ] && return
+  printf '%s\n' "$names" | tr '\n' '\0' | xargs -0 python3 -I "$here/line_context.py" 2>/dev/null |
+    awk -v lim="$LIMIT" '$NF + 0 > lim'
+}
+
 last=$(statuses)
+ctx_last=$(over_limit)
+tick=0
 while true; do
   ans=$("${INBOX[@]}" wait --timeout 30 2>&1); rc=$?   # 0＝有回覆，2＝30 秒內沒有
   [ $rc -eq 0 ] && { echo "INBOX: $ans"; exit 0; }
@@ -41,4 +57,16 @@ while true; do
   hits=$(changed "$last" "$now")
   [ -n "$hits" ] && { printf 'LINE:\n%s\n' "$hits"; exit 0; }
   last=$now
+  tick=$((tick + 1))
+  if [ $((tick % 10)) -eq 0 ]; then
+    ctx_now=$(over_limit)
+    # 只回報這次才超過的線（上一輪不在名單裡）
+    new=$(PREV="$ctx_last" awk '
+      function key(s) { sub(/ [0-9]+$/, "", s); return s }
+      BEGIN { n = split(ENVIRON["PREV"], ls, "\n"); for (i = 1; i <= n; i++) if (ls[i] != "") old[key(ls[i])] = 1 }
+      $0 != "" && !(key($0) in old)
+    ' <<<"$ctx_now")
+    [ -n "$new" ] && { printf 'CONTEXT（門檻 %s）:\n%s\n' "$LIMIT" "$new"; exit 0; }
+    ctx_last=$ctx_now
+  fi
 done

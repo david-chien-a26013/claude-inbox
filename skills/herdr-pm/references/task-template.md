@@ -14,19 +14,7 @@ PM 開工作線前，從下面挑一個範本，複製成 `<PM repo>/.athena/tmp
 
 ## 要讀的原則（區塊 A 第 9 條）
 
-工作線在自己的 session 裡，PM 讀過的東西傳不過去，所以由 PM 依任務類型挑原則寫進第 9 條。原則先找使用者的原則索引（例如 `~/.claude/rules/engineering-principles.md`），沒有索引就略過這節。
-
-| 任務類型 | 要讀的原則 |
-|---|---|
-| 修 bug | fix-root-causes、prove-it-works、sequence-verifiable-units |
-| 第二次修同一個 bug（前一個修法沒過） | 上一列加 attack-the-premise |
-| 新功能 | foundational-thinking、redesign-from-first-principles、subtract-before-you-add、prove-it-works |
-| 重構 | laziness-protocol、minimize-reader-load、subtract-before-you-add、migrate-callers-then-delete-legacy-apis |
-| 批次修改、遷移 | build-the-lever、sequence-verifiable-units、outcome-oriented-execution、make-operations-idempotent |
-| 寫或改測試 | test-behavior-not-implementation |
-| 效能、量測 | explain-the-number、prove-it-works |
-
-一條線最多列 4 條，跨類型時挑最相關的。和使用者規則、專案慣例衝突時聽使用者與專案的，並在任務書寫明。驗證線不讀原則。
+工作線在自己的 session 裡，PM 讀過的東西傳不過去，所以由 PM 挑原則寫進第 9 條。第一次挑之前 Read `${CLAUDE_PLUGIN_ROOT}/skills/herdr-pm/references/principles.md`：裡面有每條原則的適用情境、依任務類型的預設組合，以及找檔指令。第 9 條照上面「不能用 Skill tool 叫用的 skill」的寫法，給原則名稱和找檔指令。
 
 ## 共用區塊 A：規則（每份都附）
 
@@ -46,6 +34,7 @@ PM 開工作線前，從下面挑一個範本，複製成 `<PM repo>/.athena/tmp
 10. 回報：結論先講；列出改了哪些檔、為什麼、刻意沒做的部分、留下要人處理的殘留。每個主張都要有實證，報告附實證表：
     | 主張 | 重跑指令 | 輸出檔（`.athena/tmp/` 下） | 結果 |
     讀碼推論不算實證；沒實跑的主張寫進「未驗證」欄。完整內容寫進 `.athena/tmp/<線>-report.md`，回報只附摘要和這個檔的絕對路徑。
+11. subagent 只用來蒐集資料、交回結論（搜尋、讀一批檔整理成摘要）。改檔、發布、逐項編輯、跑驗證都自己做，不拆給多個 subagent：每個 subagent 都要從頭讀一次同樣的檔，拆越多越貴。
 ```
 
 第 9 條沒有原則索引、也不用讀 skill 時刪掉。專案自己的規則（推送方式、程序管理、要保留的 port、DB 連線方式）加在後面。
