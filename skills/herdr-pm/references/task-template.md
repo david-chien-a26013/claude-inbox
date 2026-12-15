@@ -84,7 +84,7 @@ PM 開工作線前，從下面挑一個範本，複製成 `<PM repo>/.athena/tmp
 ```
 # 任務：對 <repo>#<PR>（<單號>）執行 <code review | 只針對修改的 re-review>
 
-叫用 `athena:code-review`，用 Quick。<使用者指定 Deep 時才改寫 Deep。>
+叫用 `athena:code-review`。
 發布：<使用者已同意 CR 結果直接發到 PR 時寫「只發 comment，不 approve」；還沒同意時寫「不發布，結果只寫進報告檔」>。
 <re-review 才填> 範圍：上一輪 CR（<comment 連結>，head <sha>）之後的 commit；合入主幹的 merge commit 只確認衝突解法。comment 標題註明 re-review。
 
