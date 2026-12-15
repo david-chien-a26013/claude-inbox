@@ -6,9 +6,13 @@
 
 | 做法 | 省在哪 |
 |---|---|
+| PM 的 context 過 150k 就請使用者清（監看器回報 `PM-CONTEXT`） | PM 活最久、被叫醒最多次。實測一個 PM session 跑了 738 次呼叫，context 中位數 207k，讀快取 148M token；平均 context 壓到一半，讀快取約少一半 |
 | 監看器只回報狀態變化 | PM 每被叫醒一次，就要重讀整段 context 才能回一句 |
+| 工作線回報 10 行內，PM 只讀報告的結論段（區塊 A 第 10 條） | 讀進來的東西會留在 PM 的 context，之後每一輪都重讀 |
+| 狀態檔用 Edit 改、控制在 6,000 字內，醒來不重讀 | PM 寫出去的內容和讀進來的一樣留在 context；整份重寫一次就多一份 |
+| 區塊 A 寫成 `rules-a.md`，任務書只給路徑 | 每份任務書少複製一次規則 |
 | 驗證線重跑實證，不做泛泛的審查 | 讀碼審查的 token 大多花在挑小毛病 |
-| PR code review 開遠端線、用 Quick；Deep 由使用者決定 | CR 一次派很多 reviewer subagent，是最大宗 |
+| PR code review 開遠端線 | CR 一次派很多 reviewer subagent，用遠端機器的額度 |
 | CR 修正開新線，不交回原本的長 session | 長 session 每一輪都重讀全部歷史 |
 | 監看器回報 `CONTEXT` 的線，下一階段開新線 | 同上；門檻用 `HERDR_PM_CONTEXT_LIMIT` 調 |
 | 重複的 idle／exit 通知只回一行 | PM 每次回應都重讀整段 context，重述現況還要多付 output |
@@ -19,7 +23,7 @@
 
 ## 清 PM 的 context
 
-PM 活得最久，context 會一直累積。適合清的時機：一條線合併或關閉、狀態檔整理完之後（沒有懸著的事，最好清）；開始一批新工作之前；harness 提示 context 快滿或已壓縮過。
+PM 活得最久，context 會一直累積。監看器回報 `PM-CONTEXT` 時一定要清；其他適合清的時機：一條線合併或關閉、狀態檔整理完之後（沒有懸著的事，最好清）；開始一批新工作之前；harness 提示 context 快滿或已壓縮過。
 
 PM 不能自己下 `/clear`、`/compact`，要請使用者下：
 

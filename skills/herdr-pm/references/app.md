@@ -48,6 +48,7 @@ code review 很花 token，可以交給遠端機器跑，用的是那台機器�
 ```bash
 M=<machine>; R=<遠端 repo 絕對路徑>; T=$R/.athena/tmp/session-task-<線>.md
 hc file write --on $M $T < <本機任務檔>   # 會自己建好上層資料夾
+hc file write --on $M $R/.athena/tmp/rules-a.md < <PM repo>/.athena/tmp/rules-a.md   # 任務檔的「規則」行寫這個遠端路徑
 # 任務直接放在 run 的參數裡：遠端線收不到 SendMessage，放參數裡才算它使用者給的指令
 hc run --on $M --bg --json --name <線> --cwd $R --outlive-parent \
   -- /usr/bin/env CLAUDE_INBOX_NO_DELIVER=1 <claude 絕對路徑> <模式參數> -n <線> "Read $T，照檔案內容做。"
@@ -58,6 +59,6 @@ hc run --on $M --bg --json --name <線> --cwd $R --outlive-parent \
 - 任務檔用 `task-template.md` 範本 3。心跳寫進 `.athena/tmp/<線>-progress.md`，報告寫進 `.athena/tmp/<線>-report.md`。
 - 遠端 repo 的 `.athena/tmp/` 也要被 git 忽略，做法同 SKILL.md「工作檔放哪」，指令改用 `hc exec --on`。
 - 把 `<線代號>` 加進背景監看器的參數。遠端線做完時，監看器會回報 `done`／`idle`，這是 PM 唯一的完成通知。
-- 做完讀報告：`hc file read --on $M $R/.athena/tmp/<線>-report.md`。報告不在、或 `hc read $M/tN --lines 40` 看到它停在權限詢問，照 SKILL.md「存活偵測」處理；按鍵前先讀畫面。
+- 做完讀報告的結論段：`hc file read --on $M $R/.athena/tmp/<線>-report.md | awk '/^## /{f=/^## 結論/} f'`，要判斷時才讀其他段。報告不在、或 `hc read $M/tN --lines 40` 看到它停在權限詢問，照 SKILL.md「存活偵測」處理；按鍵前先讀畫面。
 - 一台機器一次只跑一條 Deep CR。
 - 收尾：`hc kill <線代號>`，再刪遠端 `.athena/tmp/` 裡這條線的檔。

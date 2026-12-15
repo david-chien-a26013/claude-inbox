@@ -2,6 +2,7 @@
 """印出每條線目前的 context token 數，每行「線名 token數」。
 
 用法：line_context.py <線名>...
+      line_context.py --session <session id>   只印一個數字：那個 session 目前的 context
 線名是開線時 `claude -n <線名>` 給的名字，transcript 第 2 行的 customTitle 會記下它。
 只找本機最近 24 小時改過的 transcript；同名取最新的一份。找不到的線不印。
 token 數取最後一次 API 回應的 input（含快取讀寫），也就是下一輪要重讀的量。
@@ -59,5 +60,16 @@ def main(names):
             print(name, tokens)
 
 
+def session(sid):
+    for path in glob.glob(os.path.expanduser(f"~/.claude/projects/*/{sid}.jsonl")):
+        tokens = last_context(path)
+        if tokens is not None:
+            print(tokens)
+        return
+
+
 if __name__ == "__main__":
-    main(set(sys.argv[1:]))
+    if sys.argv[1:2] == ["--session"] and len(sys.argv) == 3:
+        session(sys.argv[2])
+    else:
+        main(set(sys.argv[1:]))

@@ -7,8 +7,11 @@
 #   遠端線：再加 done／idle（遠端線不能 SendMessage，做完只能靠這裡）
 # 本機線（APP）每 5 分鐘量一次 context，「跨過」門檻 HERDR_PM_CONTEXT_LIMIT（預設 400000 token）時回報；
 #   啟動時已經超過的線當基準，不重報。TUI 拿不到線名，不量。
+# 啟動時量 PM 自己的 context（靠 CLAUDE_CODE_SESSION_ID 找 transcript）：超過 HERDR_PM_SELF_LIMIT
+#   （預設 150000）就立刻回報；同一個 session 之後每再多 100000 才再報一次，重起監看器不會重複報。
+#   PM 等待時 context 不會變，所以只在啟動時量。
 # 輸出第一個字：INBOX＝有回覆；LINE＝有線狀態變了；CONTEXT＝有線的 context 跨過門檻；
-#   INBOX-ERROR＝inbox 指令本身壞了。
+#   PM-CONTEXT＝PM 自己的 context 過門檻；INBOX-ERROR＝inbox 指令本身壞了。
 # 只用 bash 3.2 有的語法（macOS 內建的 bash）。
 MINE="$*"
 here=$(cd "$(dirname "$0")" && pwd)
@@ -45,6 +48,18 @@ over_limit() {
   printf '%s\n' "$names" | tr '\n' '\0' | xargs -0 python3 -I "$here/line_context.py" 2>/dev/null |
     awk -v lim="$LIMIT" '$NF + 0 > lim'
 }
+
+SELF_LIMIT=${HERDR_PM_SELF_LIMIT:-150000}
+if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
+  self=$(python3 -I "$here/line_context.py" --session "$CLAUDE_CODE_SESSION_ID" 2>/dev/null)
+  mark="${TMPDIR:-/tmp}/herdr-pm-self-$CLAUDE_CODE_SESSION_ID"
+  prev=$(cat "$mark" 2>/dev/null)
+  if [ -n "$prev" ]; then next=$((prev + 100000)); else next=$SELF_LIMIT; fi
+  if [ -n "$self" ] && [ "$self" -gt "$SELF_LIMIT" ] && [ "$self" -ge "$next" ]; then
+    echo "$self" > "$mark"
+    echo "PM-CONTEXT: ${self} token（門檻 ${SELF_LIMIT}）"; exit 0
+  fi
+fi
 
 last=$(statuses)
 ctx_last=$(over_limit)
