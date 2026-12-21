@@ -6,7 +6,7 @@
 
 | 動作 | 指令 |
 |---|---|
-| 讀畫面 | `hc read <t> --lines 120` |
+| 讀畫面 | `hc read <t> --lines 40`（不夠再加） |
 | 按鍵放行 | `hc keys <t> 1`（游標選項用 `hc keys <t> down enter`） |
 | 看狀態 | `hc get <t>` 的 `status`：`working`／`idle`／`done`／`blocked`／`error`，由 claude 自己回報。`blocked` 時看 `kind`、`msg` 卡在什麼，`error` 代表出錯，再讀畫面確認 |
 | 關線 | `hc kill <t>`，再用 `hc ls` 確認不在清單裡 |
@@ -57,8 +57,8 @@ hc run --on $M --bg --json --name <線> --cwd $R --outlive-parent \
 
 - 第一次在那個資料夾開 claude 會停在「trust this folder」，處理方式同上一節。
 - 任務檔用 `task-template.md` 範本 3。心跳寫進 `.athena/tmp/<線>-progress.md`，報告寫進 `.athena/tmp/<線>-report.md`。
-- 遠端 repo 的 `.athena/tmp/` 也要被 git 忽略，做法同 SKILL.md「工作檔放哪」，指令改用 `hc exec --on`。
-- 把 `<線代號>` 加進背景監看器的參數。遠端線做完時，監看器會回報 `done`／`idle`，這是 PM 唯一的完成通知。
+- 遠端 repo 的 `.athena/tmp/` 也要被 git 忽略，做法同 SKILL.md「工作檔與狀態檔」，指令改用 `hc exec --on`。
+- 把 `<線代號>` 加進 `pm-lines`。遠端線做完時，監看器會回報 `done`／`idle`，這是 PM 唯一的完成通知。
 - 做完讀報告的結論段：`hc file read --on $M $R/.athena/tmp/<線>-report.md | awk '/^## /{f=/^## 結論/} f'`，要判斷時才讀其他段。報告不在、或 `hc read $M/tN --lines 40` 看到它停在權限詢問，照 SKILL.md「存活偵測」處理；按鍵前先讀畫面。
 - 一台機器一次只跑一條 Deep CR。
 - 收尾：`hc kill <線代號>`，再刪遠端 `.athena/tmp/` 裡這條線的檔。

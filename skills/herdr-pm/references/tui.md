@@ -4,7 +4,7 @@
 
 | 動作 | 指令 |
 |---|---|
-| 讀畫面 | `herdr pane read <pane> --source recent-unwrapped --lines 120` |
+| 讀畫面 | `herdr pane read <pane> --source recent-unwrapped --lines 40`（不夠再加） |
 | 按鍵放行 | `herdr pane send-keys <pane> 1` |
 | 看狀態 | `herdr agent list` 的 `agent_status` |
 | 關線 | `herdr tab close` |

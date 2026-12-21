@@ -1,6 +1,6 @@
 # 原則索引（pstack principle-*）
 
-PM 寫任務書時用：依任務的情境挑原則，寫進區塊 A 第 9 條，一條線最多 4 條。驗證線不讀原則。
+PM 寫任務書時選用：任務有明顯對應的情境才挑原則，寫進任務書的「第 9 條」，一條線最多 4 條；不挑也可以。驗證線不讀原則。
 
 - 原則檔是 pstack 的 `principle-<名稱>/SKILL.md`，設了 `disable-model-invocation`，要 Read，不能用 Skill tool。
 - 找檔：`find ~/.claude/plugins/marketplaces -path '*/skills/principle-<名稱>/SKILL.md' | head -1`。找不到 pstack 就略過原則。
