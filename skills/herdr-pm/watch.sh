@@ -7,7 +7,7 @@
 # 某條線在上一輪已經在清單裡，這一輪狀態變成下列值才回報（新加進清單的線先當基準）：
 #   本機線：blocked／waiting／error（做完由 SendMessage 的 idle 通知叫醒 PM）
 #   遠端線：再加 done／idle（遠端線不能 SendMessage，做完只能靠這裡）
-# 本機線（APP）每 5 分鐘量一次 context，「跨過」門檻 HERDR_PM_CONTEXT_LIMIT（預設 400000 token）時回報；
+# 本機線（APP）每 5 分鐘量一次 context，「跨過」門檻 HERDR_PM_CONTEXT_LIMIT（預設 250000 token）時回報；
 #   啟動時已經超過的線當基準，不重報。TUI 拿不到線名，不量。
 # 每分鐘量 PM 自己的 context（靠 CLAUDE_CODE_SESSION_ID 找 transcript）：超過 HERDR_PM_SELF_LIMIT
 #   （預設 120000）就回報；同一個 session 之後每再多 HERDR_PM_SELF_STEP（預設 40000）才再報一次，
@@ -46,7 +46,7 @@ changed() {  # $1＝上一輪 statuses，$2＝這一輪 statuses
   ' <<<"$2"
 }
 
-LIMIT=${HERDR_PM_CONTEXT_LIMIT:-400000}
+LIMIT=${HERDR_PM_CONTEXT_LIMIT:-250000}
 
 # 每行印「線名 token數」，只印超過門檻的本機線
 over_limit() {

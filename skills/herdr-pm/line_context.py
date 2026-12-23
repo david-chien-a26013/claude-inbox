@@ -6,6 +6,7 @@
 線名是開線時 `claude -n <線名>` 給的名字，transcript 第 2 行的 customTitle 會記下它。
 只找本機最近 24 小時改過的 transcript；同名取最新的一份。找不到的線不印。
 token 數取最後一次 API 回應的 input（含快取讀寫），也就是下一輪要重讀的量。
+那一輪呼叫過 advisor 時，頂層 usage 是前後兩段主模型的加總（約兩倍），所以改取 iterations 裡最後一段主模型的用量。
 """
 import glob
 import json
@@ -39,6 +40,8 @@ def last_context(path):
         except ValueError:
             continue
         if usage:
+            own = [i for i in usage.get("iterations") or [] if i.get("type") == "message"]
+            usage = own[-1] if own else usage
             return sum(usage.get(k) or 0 for k in
                        ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
     return None

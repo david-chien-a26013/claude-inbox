@@ -134,7 +134,7 @@ HERDR_PM_LINES=<PM repo 絕對路徑>/.athena/tmp/pm-lines bash "${CLAUDE_PLUGIN
 
 - 要盯的線列在 `.athena/tmp/pm-lines`，一行一個線代號，遠端線寫 `<machine>/tN`。開線時加一行、關線時刪那行，監看器下一輪就會照新清單盯，不用 TaskStop 再重起。新加進去的線先當基準，之後狀態變了才報。
 - 輸出第一個字說是哪個條件：`INBOX`（答案只會出現在這裡，hook 不會再送一次）、`LINE`（每行「線代號 名稱 新狀態」）、`CONTEXT`（每行「線名 token 數」）、`PM-CONTEXT`（PM 自己的 token 數）、`INBOX-ERROR`（指令本身壞了，或 PM 誤設了 `CLAUDE_INBOX_NO_DELIVER`，先修再重起）。
-- `CONTEXT`：本機線的 context 跨過門檻（`HERDR_PM_CONTEXT_LIMIT`，預設 400000）。這條線每多一輪都要重讀這麼多，所以讓它做完手上這一步，下一個階段（實作、修 CR、補驗證）開新線接手：任務書附上它的報告路徑與 head SHA，不再把新工作交回這條線。在狀態檔第 2 段那一列標「context 已過門檻」。遠端線與 TUI 不量。
+- `CONTEXT`：本機線的 context 跨過門檻（`HERDR_PM_CONTEXT_LIMIT`，預設 250000）。這條線每多一輪都要重讀這麼多，所以讓它做完手上這一步，下一個階段（實作、修 CR、補驗證）開新線接手：任務書附上它的報告路徑與 head SHA，不再把新工作交回這條線。在狀態檔第 2 段那一列標「context 已過門檻」。遠端線與 TUI 不量。
 - `PM-CONTEXT`：PM 自己的 context 超過 `HERDR_PM_SELF_LIMIT`（預設 120000），監看器每分鐘量一次。PM 每次被叫醒都要整段重讀，這是整個流程最大的成本。Read `context.md`，照「清 PM 的 context」請使用者清。同一個 session 之後每多 `HERDR_PM_SELF_STEP`（預設 40000）再報一次。
 - 監看器只在印出結果（被叫醒）或跑滿 2 小時被收掉時才需要重起，重起和這輪的狀態檔 Edit 放在同一則回應。
 - APP 的 `<hc>` 通知可能和 `LINE` 同時到，處理一次即可。
