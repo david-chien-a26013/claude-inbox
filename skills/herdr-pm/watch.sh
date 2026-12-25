@@ -10,7 +10,8 @@
 # 本機線（APP）每 5 分鐘量一次 context，「跨過」門檻 HERDR_PM_CONTEXT_LIMIT（預設 250000 token）時回報；
 #   啟動時已經超過的線當基準，不重報。TUI 拿不到線名，不量。
 # 每分鐘量 PM 自己的 context（靠 CLAUDE_CODE_SESSION_ID 找 transcript）：超過 HERDR_PM_SELF_LIMIT
-#   （預設 120000）就回報；同一個 session 之後每再多 HERDR_PM_SELF_STEP（預設 40000）才再報一次，
+#   （預設 170000）回報「收尾再清」，超過 HERDR_PM_SELF_HARD（預設 220000）回報「現在清」；
+#   同一個 session 之後每再多 HERDR_PM_SELF_STEP（預設 50000）才再報一次，
 #   重起監看器不會重複報。
 # 輸出第一個字：INBOX＝有回覆；LINE＝有線狀態變了；CONTEXT＝有線的 context 跨過門檻；
 #   PM-CONTEXT＝PM 自己的 context 過門檻；INBOX-ERROR＝inbox 指令本身壞了。
@@ -57,8 +58,9 @@ over_limit() {
     awk -v lim="$LIMIT" '$NF + 0 > lim'
 }
 
-SELF_LIMIT=${HERDR_PM_SELF_LIMIT:-120000}
-SELF_STEP=${HERDR_PM_SELF_STEP:-40000}
+SELF_LIMIT=${HERDR_PM_SELF_LIMIT:-170000}
+SELF_HARD=${HERDR_PM_SELF_HARD:-220000}
+SELF_STEP=${HERDR_PM_SELF_STEP:-50000}
 # PM 自己的 context 過門檻就印出並結束
 check_self() {
   [ -z "${CLAUDE_CODE_SESSION_ID:-}" ] && return
@@ -67,10 +69,14 @@ check_self() {
   mark="${TMPDIR:-/tmp}/herdr-pm-self-$CLAUDE_CODE_SESSION_ID"
   prev=$(cat "$mark" 2>/dev/null)
   # 上次報過的值比現在大，代表中間壓縮過，重新從門檻算
-  if [ -n "$prev" ] && [ "$prev" -le "$self" ]; then next=$((prev + SELF_STEP)); else next=$SELF_LIMIT; fi
+  if [ -z "$prev" ] || [ "$prev" -gt "$self" ]; then next=$SELF_LIMIT
+  elif [ "$prev" -le "$SELF_HARD" ]; then next=$((SELF_HARD + 1))
+  else next=$((prev + SELF_STEP)); fi
   if [ "$self" -gt "$SELF_LIMIT" ] && [ "$self" -ge "$next" ]; then
     echo "$self" > "$mark"
-    echo "PM-CONTEXT: ${self} token（門檻 ${SELF_LIMIT}）"; exit 0
+    if [ "$self" -gt "$SELF_HARD" ]; then echo "PM-CONTEXT: ${self} token，現在清（門檻 ${SELF_HARD}）"
+    else echo "PM-CONTEXT: ${self} token，收尾再清（門檻 ${SELF_LIMIT}）"; fi
+    exit 0
   fi
 }
 
