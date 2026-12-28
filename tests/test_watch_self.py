@@ -13,7 +13,7 @@ class CheckSelf(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         # 只取函式與設定，不跑主迴圈；python3 換成印出指定 token 數的假指令
         with open(WATCH, encoding="utf-8") as f:
-            self.script = f.read().split("\ncheck_self\nMINE=")[0]
+            self.script = f.read().split("\ntake_over\ncheck_self\n")[0]
         fake = os.path.join(self.tmp.name, "python3")
         with open(fake, "w") as f:
             f.write('#!/bin/sh\necho "$FAKE_TOKENS"\n')
