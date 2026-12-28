@@ -28,10 +28,10 @@ cp "$S/line-rules.md" "$R/rules-a.md"; cp "$S/verify-rules.md" "$R/rules-verify.
 專案自己的規則（推送方式、程序管理、要保留的 port、DB 連線方式）用 `cat >> "$R/rules-a.md"` 附加在後面。之後每份任務書只放這一行：
 
 ```
-規則：開工前 Read `<rules-a.md 的絕對路徑>`，照做。回報方式：<SendMessage 給 PM（<PM 的名字>）｜寫進 `.athena/tmp/<線>-progress.md`（遠端線）>。
+規則：開工前 Read `<rules-a.md 的絕對路徑>`，照做。回報方式：<SendMessage 給 PM（<PM 的名字>）｜寫進 `.athena/tmp/<線>-progress.md`，全部做完最後建 `.athena/tmp/<線>-DONE`（單向線）>。
 ```
 
-遠端線讀不到本機的檔：開線時把 `rules-a.md` 一起 `hc file write` 到遠端 repo 的 `.athena/tmp/`，路徑寫遠端的。規則檔改了要重新 `cp`，進行中的線照舊版做。
+遠端線讀不到本機的檔：開線時把 `rules-a.md`（驗證線是 `rules-verify.md`）一起 `hc file write` 到遠端 cwd 的 `.athena/tmp/`，路徑寫遠端的。規則檔改了要重新 `cp`，進行中的線照舊版做。
 
 `rules-a.md` 的第 9 條叫工作線讀任務書「第 9 條」列的原則檔。那是每份任務書不同的內容：任務書寫「第 9 條：開工前 Read <檔>」，沒有就不寫。
 
@@ -54,7 +54,7 @@ cp "$S/line-rules.md" "$R/rules-a.md"; cp "$S/verify-rules.md" "$R/rules-verify.
 5. 要使用者決定的點：每點附選項與建議。
 
 寫完計畫就停下，回報摘要並寫「等待確認」。
-規則：開工前 Read `<rules-a.md 的絕對路徑>`，照做。回報方式：<SendMessage 給 PM（<PM 的名字>）｜寫進 `.athena/tmp/<線>-progress.md`（遠端線）>。
+規則：開工前 Read `<rules-a.md 的絕對路徑>`，照做。回報方式：<SendMessage 給 PM（<PM 的名字>）｜寫進 `.athena/tmp/<線>-progress.md`，全部做完最後建 `.athena/tmp/<線>-DONE`（單向線）>。
 ```
 
 ## 範本 2：實作（計畫確認後）
@@ -70,12 +70,12 @@ cp "$S/line-rules.md" "$R/rules-a.md"; cp "$S/verify-rules.md" "$R/rules-verify.
 - 依區塊 C 寫測試<；有驗證矩陣檔時寫：照 <路徑> 跑驗證矩陣>；依區塊 D 處理主幹與 CI。
 - 開 PR：叫用 `mattpocock-skills:pr`，用繁體中文。<本檔授權 push 時才寫這行>
 - 不合併；回報 PR 網址與 head SHA。
-規則：開工前 Read `<rules-a.md 的絕對路徑>`，照做。回報方式：<SendMessage 給 PM（<PM 的名字>）｜寫進 `.athena/tmp/<線>-progress.md`（遠端線）>。
+規則：開工前 Read `<rules-a.md 的絕對路徑>`，照做。回報方式：<SendMessage 給 PM（<PM 的名字>）｜寫進 `.athena/tmp/<線>-progress.md`，全部做完最後建 `.athena/tmp/<線>-DONE`（單向線）>。
 ```
 
 ## 範本 3：Code review／re-review
 
-能在遠端機器跑就開遠端線（見 `app.md`「遠端審查線」），省本機用量。
+能在遠端機器跑就開單向線（見 `app.md`「單向線」），省本機用量。
 
 ```
 # 任務：對 <repo>#<PR>（<單號>）執行 <code review | 只針對修改的 re-review>
@@ -89,7 +89,7 @@ cp "$S/line-rules.md" "$R/rules-a.md"; cp "$S/verify-rules.md" "$R/rules-verify.
 
 判定規則：只列有實跑證據的 finding；只靠讀碼推出的問題列在「未確認」，不列 Major。
 完成後寫 `.athena/tmp/<線>-report.md`：`## 結論` 寫審查模式、各嚴重度的發現數、SP、comment 連結；後面才是發現清單（嚴重度、檔案:行號、實跑證據）。
-規則：開工前 Read `<rules-a.md 的絕對路徑>`，照做。回報方式：<SendMessage 給 PM（<PM 的名字>）｜寫進 `.athena/tmp/<線>-progress.md`（遠端線）>。
+規則：開工前 Read `<rules-a.md 的絕對路徑>`，照做。回報方式：<SendMessage 給 PM（<PM 的名字>）｜寫進 `.athena/tmp/<線>-progress.md`，全部做完最後建 `.athena/tmp/<線>-DONE`（單向線）>。
 ```
 
 ## 範本 4：CR 修正
@@ -105,7 +105,7 @@ CR：<comment 連結>。
 <使用者對個別意見的決定>
 3. 依區塊 D 先合入最新主幹。
 不合併；回報每條的處理、同類寫法清單與新的 head SHA。
-規則：開工前 Read `<rules-a.md 的絕對路徑>`，照做。回報方式：<SendMessage 給 PM（<PM 的名字>）｜寫進 `.athena/tmp/<線>-progress.md`（遠端線）>。
+規則：開工前 Read `<rules-a.md 的絕對路徑>`，照做。回報方式：<SendMessage 給 PM（<PM 的名字>）｜寫進 `.athena/tmp/<線>-progress.md`，全部做完最後建 `.athena/tmp/<線>-DONE`（單向線）>。
 ```
 
 工作線把同類寫法清單寫在報告裡，驗證線會照 `rules-verify.md` 第 4 條用自己的 pattern 再找一次。
@@ -119,7 +119,7 @@ CR：<comment 連結>。
 做法：<重現方式、查哪些來源>
 產出：`.athena/tmp/<名稱>-report.md`，含結論、證據（檔案:行號、實跑輸出）、建議與預估工時。
 不開單、不留言、不改程式。
-規則：開工前 Read `<rules-a.md 的絕對路徑>`，照做。回報方式：<SendMessage 給 PM（<PM 的名字>）｜寫進 `.athena/tmp/<線>-progress.md`（遠端線）>。
+規則：開工前 Read `<rules-a.md 的絕對路徑>`，照做。回報方式：<SendMessage 給 PM（<PM 的名字>）｜寫進 `.athena/tmp/<線>-progress.md`，全部做完最後建 `.athena/tmp/<線>-DONE`（單向線）>。
 ```
 
 ## 範本 6：驗證（fresh-context 驗證線）
@@ -135,7 +135,7 @@ CR：<comment 連結>。
 要 commit 或合併：<是｜否>
 <PM 另外要驗的主張，寫成「工作線聲稱 X」；沒有就刪這行>
 
-規則：開工前 Read `<rules-verify.md 的絕對路徑>`，照做。回報：SendMessage 給 PM（<PM 的名字>），要短：判定總結與 verify 檔的絕對路徑。
+規則：開工前 Read `<rules-verify.md 的絕對路徑>`，照做。回報：<SendMessage 給 PM（<PM 的名字>），要短：判定總結與 verify 檔的絕對路徑｜進度寫 `.athena/tmp/<線>-progress.md`，全部做完最後建 `.athena/tmp/<線>-DONE`（單向線）>。
 ```
 
 ---
